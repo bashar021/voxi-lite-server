@@ -45,6 +45,18 @@ def test_health_needs_no_key(client):
     assert client.get("/health").json() == {"status": "ok"}
 
 
+def test_test_page_is_served(client):
+    r = client.get("/test")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    assert "streaming latency tester" in r.text
+
+
+def test_cors_header_present(client):
+    r = client.post("/v1/speech", json=LINE, headers={**AUTH, "Origin": "http://example.com"})
+    assert r.headers.get("access-control-allow-origin") == "*"
+
+
 def test_missing_key_is_rejected(client):
     r = client.post("/v1/speech", json=LINE)
     assert r.status_code == 401

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaisaVoice Stream Test</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --ink:#1b1f24; --muted:#6b7480; --line:#e4e7ec;
+    --accent:#4f46e5; --accent-ink:#ffffff; --good:#15803d; --warn:#b45309; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0f1115; --card:#171a21; --ink:#e8eaed; --muted:#9aa3af; --line:#272b33;
+           --accent:#7c7bff; --accent-ink:#0f1115; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px 16px}
+  .wrap{max-width:860px;margin:0 auto}
+  h1{font-size:20px;margin:0 0 2px}
+  .sub{color:var(--muted);margin:0 0 20px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+  input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 10px;font:inherit}
+  textarea{resize:vertical;min-height:62px}
+  .grid{display:grid;gap:12px}
+  .g2{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:1fr 1fr 1fr}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+  button{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:10px 16px;font:inherit;font-weight:600}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  @media (max-width:640px){.metrics{grid-template-columns:repeat(2,1fr)} .g2,.g3{grid-template-columns:1fr}}
+  .metric{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .metric .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .metric .v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+  .metric .v small{font-size:12px;font-weight:600;color:var(--muted)}
+  .hl{color:var(--accent)}
+  .wf{font-family:var(--mono);font-size:12.5px;max-height:220px;overflow:auto;margin-top:10px}
+  .wf div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line)}
+  .bar{height:6px;background:var(--accent);border-radius:3px;display:inline-block;vertical-align:middle;margin-left:8px}
+  .status{font-size:13px;color:var(--muted);margin-top:8px;min-height:18px}
+  .status.err{color:#dc2626}
+  .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PaisaVoice · streaming latency tester</h1>
+  <p class="sub">Measures <b>time to first audio</b> vs <b>total render time</b>, plays the audio progressively, and shows when each chunk arrives. <span class="pill">pcm16 / mulaw</span></p>
+
+  <div class="card">
+    <div class="grid g2">
+      <div><label>Server base URL</label><input id="base"></div>
+      <div><label>API key (TTS_API_KEY)</label><input id="key" placeholder="change-me-to-a-long-random-secret"></div>
+    </div>
+    <div style="margin-top:12px"><label>Text</label>
+      <textarea id="text">Aapka appointment Friday 6 PM ko confirm hai. Kya aap intrested ho</textarea>
+    </div>
+    <div class="grid g3" style="margin-top:12px">
+      <div><label>Lang</label><select id="lang">
+        <option>hinglish</option><option>hi</option><option>ta</option><option>en</option><option>tanglish</option>
+      </select></div>
+      <div><label>Voice</label><select id="voice">
+        <option>payal</option><option>arjun</option><option>varun</option><option>vijay</option><option>vysh</option>
+        <option>sanjana</option><option>vishnu</option><option>harper</option><option>ethan</option><option>amelia</option><option>oliver</option>
+      </select></div>
+      <div><label>Format · rate</label><select id="fmt">
+        <option value="pcm16|24000">pcm16 · 24000 (HQ)</option>
+        <option value="pcm16|16000">pcm16 · 16000</option>
+        <option value="mulaw|8000">mulaw · 8000 (phone)</option>
+        <option value="pcm16|8000">pcm16 · 8000</option>
+      </select></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="btnStream">▶ Stream &amp; play</button>
+      <button id="btnFull">Compare: full render (non-stream)</button>
+      <button id="btnStop">■ Stop audio</button>
+      <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-weight:500;color:var(--ink);margin:auto 0 0 auto">
+        <input type="checkbox" id="unique" style="width:auto" checked> unique text each run (avoid cache)
+      </label>
+    </div>
+    <div class="status" id="status">Ready.</div>
+  </div>
+
+  <div class="card">
+    <div class="metrics">
+      <div class="metric"><div class="k">First audio</div><div class="v hl" id="mFirst">–</div></div>
+      <div class="metric"><div class="k">Total time</div><div class="v" id="mTotal">–</div></div>
+      <div class="metric"><div class="k">Audio length</div><div class="v" id="mLen">–</div></div>
+      <div class="metric"><div class="k">Realtime factor</div><div class="v" id="mRtf">–</div></div>
+      <div class="metric"><div class="k">Bytes</div><div class="v" id="mBytes">–</div></div>
+    </div>
+    <div class="wf" id="wf"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+// Default base URL: same origin when served from the server, else the usual local port.
+$('base').value = location.protocol.startsWith('http') ? location.origin : 'http://127.0.0.1:8080';
+
+let ctx = null, sources = [], playHead = 0, leftover = new Uint8Array(0);
+
+function resetAudio(){
+  sources.forEach(s => { try{ s.stop(); }catch(e){} });
+  sources = []; leftover = new Uint8Array(0);
+  if(ctx){ playHead = ctx.currentTime; }
+}
+$('btnStop').onclick = () => { resetAudio(); setStatus('Stopped.'); };
+
+function setStatus(msg, err){ const s=$('status'); s.textContent=msg; s.className='status'+(err?' err':''); }
+
+function muLawDecode(u){                      // G.711 µ-law byte -> int16
+  u = ~u & 0xFF;
+  let t = ((u & 0x0F) << 3) + 0x84;
+  t <<= (u & 0x70) >> 4;
+  return (u & 0x80) ? (0x84 - t) : (t - 0x84);
+}
+
+// Decode a raw chunk (carrying any odd leftover byte for pcm16) into Float32 samples.
+function decodeChunk(bytes, fmt){
+  if(fmt === 'mulaw'){
+    const out = new Float32Array(bytes.length);
+    for(let i=0;i<bytes.length;i++) out[i] = muLawDecode(bytes[i]) / 32768;
+    return out;
+  }
+  // pcm16 little-endian
+  const buf = new Uint8Array(leftover.length + bytes.length);
+  buf.set(leftover); buf.set(bytes, leftover.length);
+  const n = buf.length >> 1;                  // whole samples
+  leftover = (buf.length & 1) ? buf.slice(buf.length - 1) : new Uint8Array(0);
+  const dv = new DataView(buf.buffer, 0, n*2);
+  const out = new Float32Array(n);
+  for(let i=0;i<n;i++) out[i] = dv.getInt16(i*2, true) / 32768;
+  return out;
+}
+
+function schedule(float32, rate){
+  if(!float32.length) return;
+  const b = ctx.createBuffer(1, float32.length, rate);
+  b.copyToChannel(float32, 0);
+  const src = ctx.createBufferSource();
+  src.buffer = b; src.connect(ctx.destination);
+  const now = ctx.currentTime;
+  if(playHead < now + 0.03) playHead = now + 0.03;   // small lead-in
+  src.start(playHead); playHead += b.duration;
+  sources.push(src);
+}
+
+function wfLine(i, tMs, bytes, maxMs){
+  const d = document.createElement('div');
+  const w = Math.max(2, Math.round(180 * tMs / Math.max(maxMs,1)));
+  d.innerHTML = `<span>#${i} &nbsp; +${tMs.toFixed(0)} ms<span class="bar" style="width:${w}px"></span></span><span>${(bytes/1024).toFixed(1)} KB</span>`;
+  $('wf').appendChild(d);
+}
+
+let runNo = 0;
+function payload(){
+  const [fmt, rate] = $('fmt').value.split('|');
+  let t = $('text').value;
+  // Append a varying word so each run misses the cache and we measure real synthesis.
+  if($('unique').checked){ runNo++; t += ' ' + ['Monday','Tuesday','Wednesday','Thursday','Friday'][runNo%5] + ' update.'; }
+  return { body:{ text:t, lang:$('lang').value, voice:$('voice').value, format:fmt, sampleRate:+rate }, fmt, rate:+rate };
+}
+
+function headers(){
+  const h = {'Content-Type':'application/json'};
+  const k = $('key').value.trim(); if(k) h['X-Api-Key'] = k;
+  return h;
+}
+
+function showMetrics(first, total, samples, rate, bytes){
+  const len = samples / rate;
+  $('mFirst').innerHTML = first==null ? '–' : `${first.toFixed(0)}<small> ms</small>`;
+  $('mTotal').innerHTML = `${total.toFixed(0)}<small> ms</small>`;
+  $('mLen').innerHTML   = `${len.toFixed(2)}<small> s</small>`;
+  $('mRtf').innerHTML   = `${(total/1000/Math.max(len,0.001)).toFixed(2)}<small>×</small>`;
+  $('mBytes').innerHTML = `${(bytes/1024).toFixed(1)}<small> KB</small>`;
+}
+
+async function run(stream){
+  $('wf').innerHTML=''; showMetrics(null,0,0,1,0);
+  ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+  await ctx.resume(); resetAudio();
+  const {body, fmt, rate} = payload();
+  const url = $('base').value.replace(/\/$/,'') + '/v1/speech' + (stream?'?stream=1':'');
+  setStatus((stream?'Streaming':'Rendering full clip')+' …');
+  const t0 = performance.now();
+  let first=null, bytes=0, samples=0, i=0;
+  try{
+    const res = await fetch(url, {method:'POST', headers:headers(), body:JSON.stringify(body)});
+    if(!res.ok){ const j = await res.json().catch(()=>({})); throw new Error(`HTTP ${res.status} ${j?.error?.message||''}`); }
+    if(stream){
+      const reader = res.body.getReader();
+      while(true){
+        const {done, value} = await reader.read();
+        if(done) break;
+        if(value && value.length){
+          const now = performance.now()-t0;
+          if(first==null){ first = now; setStatus(`First audio at ${first.toFixed(0)} ms — playing…`); }
+          bytes += value.length;
+          const f = decodeChunk(value, fmt); samples += f.length; schedule(f, rate);
+          wfLine(++i, now, value.length, now);
+        }
+      }
+    } else {
+      const buf = new Uint8Array(await res.arrayBuffer());
+      bytes = buf.length;
+      const f = decodeChunk(buf, fmt); samples = f.length; schedule(f, rate);
+      wfLine(1, performance.now()-t0, bytes, 1);
+    }
+    const total = performance.now()-t0;
+    showMetrics(first, total, samples, rate, bytes);
+    setStatus(`Done. ${stream? 'First audio '+ (first?.toFixed(0)) +' ms · ' : ''}total ${total.toFixed(0)} ms · X-Cache was for the non-stream path only.`);
+  }catch(e){ setStatus('Error: '+e.message, true); }
+}
+
+$('btnStream').onclick = () => run(true);
+$('btnFull').onclick   = () => run(false);
+</script>
+</body>
+</html>

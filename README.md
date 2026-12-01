@@ -37,6 +37,7 @@ All endpoints except `/health` need the key, as `Authorization: Bearer <key>` or
 | Endpoint | What it does |
 |---|---|
 | `GET /health` | `{"status": "ok"}` |
+| `GET /test` | Browser page to try streaming and see first-audio vs total latency |
 | `GET /v1/voices` | Voices, styled voices and languages |
 | `POST /v1/speech` | Whole reply as audio. Header `X-Cache: HIT` or `MISS`. |
 | `POST /v1/speech?stream=1` | Same, streamed as it renders (HTTP chunked). First audio in a few hundred ms instead of waiting for the whole clip. `pcm16`/`mulaw` only; cache bypassed (`X-Cache: BYPASS`). |

@@ -10,11 +10,12 @@ from typing import Literal
 
 from fastapi import FastAPI, Header, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.cache import AudioCache
-from app.config import LANGUAGES, VOICES, Settings, load_settings
+from app.config import LANGUAGES, ROOT, VOICES, Settings, load_settings
 from app.engine import Engine, Speaker, VoxiEngine
 
 log = logging.getLogger("paisavoice.tts")
@@ -69,6 +70,12 @@ def create_app(engine: Engine | None = None, settings: Settings | None = None) -
 
     app = FastAPI(title="PaisaVoice TTS", version="0.1.0", lifespan=lifespan)
 
+    # Open CORS by default so the browser test page (and any browser client) can call
+    # the API. Auth is by header/key, not cookies, so "*" is safe here; set CORS_ORIGINS
+    # to a comma-separated allowlist to restrict it.
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
+                       allow_methods=["*"], allow_headers=["*"])
+
     def key_ok(provided: str | None) -> bool:
         if settings.api_key is None:
             return True
@@ -91,6 +98,15 @@ def create_app(engine: Engine | None = None, settings: Settings | None = None) -
     @app.get("/health")
     async def health():
         return {"status": "ok"}
+
+    @app.get("/test")
+    async def test_page():
+        """A small browser page to try streaming and see the latency. Served here so it
+        is same-origin with the API (no CORS needed)."""
+        page = ROOT / "web" / "stream-test.html"
+        if not page.exists():
+            raise ApiError(404, "NOT_FOUND", "test page not installed")
+        return FileResponse(page, media_type="text/html")
 
     @app.get("/v1/voices")
     async def voices(authorization: str | None = Header(None), x_api_key: str | None = Header(None)):
