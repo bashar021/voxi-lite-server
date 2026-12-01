@@ -51,7 +51,7 @@
 
   <div class="card">
     <div class="grid g2">
-      <div><label>Server base URL</label><input id="base"></div>
+      <div><label>Server base URL</label><input id="base"><div style="font-size:11px;color:var(--muted);margin-top:4px">the TTS API (usually :8080), <b>not</b> where this page is hosted</div></div>
       <div><label>API key (TTS_API_KEY)</label><input id="key" placeholder="change-me-to-a-long-random-secret"></div>
     </div>
     <div style="margin-top:12px"><label>Text</label>
@@ -97,8 +97,11 @@
 
 <script>
 const $ = id => document.getElementById(id);
-// Default base URL: same origin when served from the server, else the usual local port.
-$('base').value = location.protocol.startsWith('http') ? location.origin : 'http://127.0.0.1:8080';
+// Base URL = the TTS API, which is NOT necessarily where this page is hosted.
+// If you open the page via VSCode "Live Server" (e.g. :5500) or as a file, the API
+// still lives on :8080 — only trust location.origin when the page itself came from :8080.
+$('base').value = (location.protocol.startsWith('http') && location.port === '8080')
+  ? location.origin : 'http://127.0.0.1:8080';
 
 let ctx = null, sources = [], playHead = 0, leftover = new Uint8Array(0);
 
