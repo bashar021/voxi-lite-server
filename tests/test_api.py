@@ -88,6 +88,25 @@ def test_stream_sends_audio_then_done(client):
         assert done["event"] == "done" and done["requestId"] == "r1" and done["audioBytes"] == 800
 
 
+def test_http_stream_sends_raw_audio(client):
+    r = client.post("/v1/speech?stream=1", json={**LINE, "format": "mulaw", "sampleRate": 8000}, headers=AUTH)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("audio/basic")
+    assert r.headers["x-cache"] == "BYPASS"
+    assert len(r.content) == 800  # two 400-byte chunks streamed back-to-back
+
+
+def test_http_stream_rejects_wav(client):
+    r = client.post("/v1/speech?stream=1", json={**LINE, "format": "wav"}, headers=AUTH)
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_http_stream_needs_key(client):
+    r = client.post("/v1/speech?stream=1", json={**LINE, "format": "mulaw", "sampleRate": 8000})
+    assert r.status_code == 401
+
+
 def test_stream_rejects_wav(client):
     with client.websocket_connect(f"/v1/speech/stream?key={KEY}") as ws:
         ws.send_json({**LINE, "format": "wav"})

@@ -39,6 +39,7 @@ All endpoints except `/health` need the key, as `Authorization: Bearer <key>` or
 | `GET /health` | `{"status": "ok"}` |
 | `GET /v1/voices` | Voices, styled voices and languages |
 | `POST /v1/speech` | Whole reply as audio. Header `X-Cache: HIT` or `MISS`. |
+| `POST /v1/speech?stream=1` | Same, streamed as it renders (HTTP chunked). First audio in a few hundred ms instead of waiting for the whole clip. `pcm16`/`mulaw` only; cache bypassed (`X-Cache: BYPASS`). |
 | `WS /v1/speech/stream` | Live reply: binary audio frames, then a JSON `done` event |
 
 Request body (`POST`) or message (`WS`):
@@ -62,6 +63,16 @@ curl -X POST http://127.0.0.1:8080/v1/speech \
   -H "X-Api-Key: change-me-to-a-long-random-secret" \
   -H "Content-Type: application/json" \
   -d '{"text":"नमस्ते, आप कैसे हैं?","lang":"hi","voice":"payal","format":"wav","sampleRate":24000}'
+```
+
+Streamed, for live calls (first audio sooner; raw audio, so play or pipe it):
+
+```bash
+curl -N -X POST "http://127.0.0.1:8080/v1/speech?stream=1" \
+  -H "X-Api-Key: change-me-to-a-long-random-secret" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Aapka appointment Friday 6 PM ko confirm hai.","lang":"hinglish","voice":"payal","format":"mulaw","sampleRate":8000}' \
+  --output reply.mulaw
 ```
 
 ## Notes

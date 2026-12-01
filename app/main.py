@@ -10,7 +10,7 @@ from typing import Literal
 
 from fastapi import FastAPI, Header, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.cache import AudioCache
@@ -98,10 +98,27 @@ def create_app(engine: Engine | None = None, settings: Settings | None = None) -
         return {"voices": sorted(VOICES), "styledVoices": ["arjun", "payal"], "languages": list(LANGUAGES)}
 
     @app.post("/v1/speech")
-    async def speech(req: SpeechRequest, authorization: str | None = Header(None),
-                     x_api_key: str | None = Header(None)):
-        """Whole reply in one response. Repeated requests are served from the cache."""
+    async def speech(req: SpeechRequest, stream: bool = False,
+                     authorization: str | None = Header(None), x_api_key: str | None = Header(None)):
+        """Whole reply in one response. Repeated requests are served from the cache.
+
+        With ?stream=1 the audio is streamed as it renders (HTTP chunked), so the
+        caller gets the first words in a few hundred ms instead of waiting for the
+        whole clip. Streaming needs a raw telephony format (pcm16 or mulaw); wav
+        carries a length in its header and cannot be streamed, so it is rejected.
+        The cache is bypassed on the streaming path."""
         require_key(authorization, x_api_key)
+        if stream:
+            if req.format == "wav":
+                raise ApiError(422, "VALIDATION_ERROR", "streaming needs format pcm16 or mulaw")
+
+            async def body():
+                async for chunk in app.state.speaker.speak_stream(
+                        req.text, req.lang, req.voice, req.format, req.sampleRate):
+                    yield chunk
+
+            return StreamingResponse(body(), media_type=MEDIA_TYPES[req.format],
+                                     headers={"X-Cache": "BYPASS"})
         key = req.model_dump()
         audio = app.state.cache.get(key)
         hit = audio is not None
